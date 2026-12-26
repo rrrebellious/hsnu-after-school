@@ -2,7 +2,7 @@
 <html lang="zh-Hant-TW">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#171514">
   <title>放學以後 · 信獸｜師大附中篇</title>
   <style>* { box-sizing:border-box; }
@@ -134,6 +134,23 @@ span.avatar { display:grid; place-items:center; background:linear-gradient(140de
 .bubble { background:#edeae6; width:fit-content; max-width:81%; border-radius:4.7cqw 4.7cqw 4.7cqw 1cqw; padding:2cqw 3.4cqw; margin-bottom:1.8cqw; overflow-wrap:anywhere; }
 .bubble.out { margin-left:auto; background:#1978e0; color:#fff; border-radius:4.7cqw 4.7cqw 1cqw 4.7cqw; }
 .bubble small { display:block; color:#885431; }
+.talk-open,.watch { color:#854527; font-weight:600; border-radius:20px; background:#f6e9d8; padding:7px 13px; font-size:14px; }
+.talk-open { position:absolute; right:3cqw; }
+.talk-tools,.composer { display:flex; align-items:center; justify-content:space-between; padding:8px 4cqw; gap:8px; }
+.talk-tools { font-size:14px; color:#786252; border-bottom:1px solid #ede7df; }
+.talk-intro { color:#76675c; line-height:1.9; font-size:.9em; margin:2em 0; text-align:center; }
+.composer input { width:0; flex:1; background:#fff; border:1px solid #dcd3cb; font:inherit; font-size:16px; padding:10px 14px; border-radius:23px; }
+.composer input:focus { outline:2px solid #c99869; }
+.composer button { background:#1978e0; color:white; width:42px; height:42px; border-radius:50%; }
+.composer button:disabled,.watch:disabled { opacity:.5; }
+.talk-status:not(:empty) { padding:6px 4cqw; font-size:14px; color:#953817; }
+.talk-status button { text-decoration:underline; margin-left:5px; }
+.talk .bubble { white-space:pre-wrap; }
+@container (max-height:410px) {
+  .talk .status,.talk .handle { display:none; }
+  .talk .talk-tools,.talk .composer { padding-block:4px; }
+  .talk time { margin:.5em auto; }
+}
 .action,.option,.inline { display:block; width:100%; text-align:center; padding:.85em; font-weight:600; }
 .action { width:90%; margin:2.5cqw auto .4cqw; border-radius:3.8cqw; background:#47362d; color:#fffaf2; }
 .action:hover,.option:hover { filter:brightness(1.13); }
@@ -194,8 +211,8 @@ a,#reset { color:#854527; text-underline-offset:3px; }
 .birth,.progress { border-radius:12px; background:#f3e9d8; font-size:14px; padding:12px; }
 
 @media (max-width:850px) { .brand { display:none; } }
-@media (max-width:540px) and (orientation:portrait) {
-  main { background:#141312; padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom); gap:0; }
+@media (max-width:540px) {
+  main { height:min(100dvh,var(--visible-height,100dvh)); background:#141312; padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom); gap:0; }
   .device { background:none; width:100%; aspect-ratio:auto; flex:1; min-height:0; padding:0; box-shadow:none; }
   .screen { border-radius:0 0 6vw 6vw; font-size:16px; }
   body::before,body::after,.device::before,.device::after { display:none; }
@@ -213,7 +230,7 @@ a,#reset { color:#854527; text-underline-offset:3px; }
   .num { width:min(19cqw,10.3cqh); }
   .widget { margin-top:1.4cqh; }
 }
-@media (max-height:590px) and (min-aspect-ratio:1/1) {
+@media (max-height:590px) and (min-width:541px) {
   body { overflow:auto; }
   main { min-height:640px; }
   .device { height:550px; }
@@ -530,6 +547,206 @@ const dates = [
   }
 ];
 </script>
+  <script>// 公開靜態版只讀本機劇本。私人伺服器提供同源的對話路徑。
+const chatEndpoint = '';
+const talkLabel = chatEndpoint ? '即時聊' : '試聊';
+const talkButton = () => button('talk',talkLabel,'talk-open');
+const conversation = [];
+const drafts = ['', ''];
+let pending = null, watching = false, talkError = '', scene = 0, beat = 0, start = 0;
+
+// 每段從阿信開始，第二句也可以由怪獸另起話題。
+const scenes = [
+  ['那條領帶可不可以明天也借我？','你連領帶都不會打，借你幹嘛？','所以明天早上，還要麻煩你來一下。','你是不是早就會了？跟那個 F 一樣。','糟糕。那我明天可以直接說想見你嗎？','七點十分，南樓。敢遲到就自己打。','那我六點五十到。'],
+  ['欸，我昨晚又輸了。','昨天比誰晚睡，你輸得很徹底耶。','你怎麼知道我睡了？','你講到一半就沒聲音了啊。','那你怎麼沒把電話掛掉？','……你不是說，等你睡著才可以說晚安。','我現在假裝睡著。你再說一次。'],
+  ['我今天從新北樓走到南樓，數了三次。','你到底一天要來我們班幾次？','我要知道兩個人一起走，在哪裡碰得到。','結果咧？','結果還沒數完，你就每次都跑來找我了。','不然你下次走慢一點。我多走幾步就好。','我可以牽著你走回去，這樣就一樣多了。'],
+  ['我媽問我，為什麼去你家都不帶睡衣。','你上次穿走的藍襯衫，什麼時候要還我？','你上次說我穿好看。','那是說我眼光好。','那你眼光這麼好，有沒有看上我？','……明天把衣服穿過來。我再看一次。','明天我還想聽你親口講。']
+];
+
+const replies = [
+  [/喜[欢歡]|[愛爱]你|告白|男朋友|在一起|交往|心[動动]/,
+    ['對啊，我喜歡你。上次故意按錯和弦那個時候，就已經很喜歡了。','要我再講一遍也可以。可是這次你要看著我。'],
+    ['……你先不要笑。我剛剛打了三次才敢送出去。我也喜歡你啦。','好啦。那明天開始我可以不用假裝順路了吧？']],
+  [/[領领][帶带]|[襯衬]衫|制服|外套/,
+    ['明早七點來南樓好不好？我的領帶又不會打了。','其實我會。可是你低頭幫我整理領子的時候，我就不太想會了。'],
+    ['你站好啦，領子又折進去了。','明天自己來找我。記得把領帶帶來。']],
+  [/[吉結结]他|和弦|[彈弹]|[練练][團团]|教我|[fF]/,
+    ['溫老師，借一下你的左手。我又忘記 F 怎麼按了。','會了。可是再教一次嘛。'],
+    ['食指再往旁邊挪一點。你昨天教學弟的時候明明就會。','最後一次喔。……手伸過來啊。']],
+  [/[頂顶上][樓楼]|天台|屋[頂顶]/,
+    ['走啊。我拿鑰匙，你把手給我。','風大就站我旁邊。那首歌我只唱給你聽。'],
+    ['好啊。明天我帶兩罐紅茶。你上次說只喝一口，還我一個空罐。','你等我鎖完門啦。說好一起，不准自己先跑。']],
+  [/明天|明早|明晚|[約约][會会]/,
+    ['好啊。那我可以把行事曆上的「練團」改成「約會」了嗎？','我去接你。這次真的順路，我從你家巷口出發。'],
+    ['好。先說好喔，這次你自己來，吉他我帶。','你要是又睡過頭，我就去你家按門鈴。']],
+  [/想你|想[見见]|在哪|找你|陪我|等我|放[學学]/,
+    ['那你把頭伸出窗外。我在樓下，抬頭抬到脖子都痠了。','等我五分鐘，今天換我去南樓接你。'],
+    ['你看一下走廊。我已經站在這裡第八分鐘了。','好啦，等你。今天不趕末班車。']],
+  [/吃|[餓饿]|[麵面][店條条]|大直|[雞鸡]腿|晚[飯饭餐]/,
+    ['阿姨有多煮我的份嗎？我現在很需要一個去你家的理由。','去大直好不好？這次我坐你對面。'],
+    ['我媽說多煮了一杯半的米。你不來我就要吃兩碗半。','帶你去吃麵。滷蛋分你一半。']],
+  [/晚安|睡|[睏困]|早安|熬夜/,
+    ['溫尚翊。溫尚翊。你猜第三聲後面我要講什麼？','我還醒著。今天想等你先說晚安。'],
+    ['晚安。……欸你睡了沒？我還有一句沒講。','這次我不裝睡了。第三句你快點講。']],
+  [/唱|歌|[點点][歌單单]|教材|[畫画]|[漫圖图]/,
+    ['教材最後一格還空著。畫你跟我好不好？','你坐第一排。我要看著你才唱得出來。'],
+    ['唱啊。你第一個音出來，我就知道要從哪裡接了。','你先把我的手指畫對。上次畫了六根耶，社長。']],
+  [/你好|在[嗎吗]|嗨|哈[囉喽]|[Hh]i|阿信|怪[獸兽]/,
+    ['在。副社長有事找我，還是溫尚翊想我？','你叫我一次，我就走過來一點。再叫一次。'],
+    ['在啦。你在隔壁教室還要傳簡訊喔？','幹嘛？先說好，今天不幫你收拾畫具。……放哪了？']],
+  [/好[啊呀啦喔的]?|可以|[願愿]意|嗯/,
+    ['那就說好了。這次是約會，不能臨時加一個瑪莎。','好，等我。我要當面聽你再說一次。'],
+    ['說好了喔。明天見。','嗯。我會記得。你也要記得。']]
+];
+const fallback = [
+  ['我有在聽。你把後面那句也說完好不好？','這句我先抄在課本上，等一下去找你算帳。','我本來想講個笑話。看完你這句，突然想見你了。'],
+  ['你每次這樣講，我都要想很久你到底是不是認真的。','等一下。我把吉他放好，兩隻手回你。','這個你當面跟我講啦。我想看你講的時候有沒有笑。']
+];
+
+function scriptedReply(speaker) {
+  const last = conversation.at(-1)[1];
+  const options = replies.find(([pattern])=>pattern.test(last))?.[speaker+1] || fallback[speaker];
+  const used = conversation.filter(([person,text])=>person===speaker && options.includes(text)).length;
+  return options[used % options.length];
+}
+
+function talkScreen() {
+  const partner = owners[1-who];
+  return header(avatar({avatar:partner.portrait})+partner.nick,'chat:0')+
+    `<div class="talk-tools"><span>你是${owners[who].nick} · ${chatEndpoint?'DeepSeek':'劇本試聊'}</span>
+    ${button('watch','旁觀 6 句','watch')}</div>
+    <div class="scroll thread" aria-live="polite"></div>
+    <div class="talk-status" role="status"></div>
+    <form class="composer"><input maxlength="200" aria-label="輸入訊息" placeholder="傳訊息給${partner.nick}…" enterkeyhint="send" autocomplete="off">
+    <button type="submit" aria-label="送出">${icon('up')}</button></form>`;
+}
+
+function updateTalk() {
+  const list = phone.querySelector('.thread');
+  const input = phone.querySelector('.composer input');
+  const notice = chatEndpoint ? 'AI 同人對話 · 最近 10 則會傳給 DeepSeek，請勿輸入個資。' : '預寫台詞試玩 · 尚未連接 AI，對話只留在這一頁。';
+  list.innerHTML = `<time>${notice}</time>`;
+  if (!conversation.length) {
+    list.innerHTML += '<p class="talk-intro">練團結束了，兩個人都還沒走。<br>試著問他「明天要不要一起去頂樓？」<br>或按「旁觀」看他們自己聊。</p>';
+  }
+  for (const [person,text] of conversation) {
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble'+(person===who?' out':'');
+    bubble.textContent = text;
+    list.append(bubble);
+  }
+  if (pending) list.insertAdjacentHTML('beforeend',`<time>${owners[pending.speaker].nick}正在輸入…</time>`);
+  const watch = phone.querySelector('.watch');
+  watch.textContent = watching ? '暫停旁觀' : '旁觀 6 句';
+  watch.disabled = !!pending && !watching;
+  const status = phone.querySelector('.talk-status');
+  status.textContent = talkError;
+  if (talkError && conversation.at(-1)?.[0]===who) status.insertAdjacentHTML('beforeend',button('retry','重試'));
+  input.value = drafts[who];
+  input.disabled = watching;
+  input.oninput = ()=>{ drafts[who]=input.value; };
+  const form = phone.querySelector('.composer');
+  form.querySelector('button').disabled = !!pending;
+  form.onsubmit = event=>{
+    event.preventDefault();
+    const text = input.value.trim();
+    if (!text || pending) return;
+    conversation.push([who,text]);
+    drafts[who] = '';
+    beat = 0;
+    replyToMessage();
+  };
+  list.scrollTop = list.scrollHeight;
+}
+
+function stopTalking() {
+  watching = false;
+  pending?.controller.abort();
+  pending = null;
+  talkError = '';
+}
+
+async function nextLine(speaker,auto) {
+  const controller = new AbortController();
+  const request = {speaker, controller};
+  pending = request;
+  talkError = '';
+  updateTalk();
+  const timeout = setTimeout(()=>controller.abort(),30000);
+  try {
+    let text;
+    if (chatEndpoint) {
+      const result = await fetch(chatEndpoint, {
+        method:'POST', headers:{'Content-Type':'application/json'}, signal:controller.signal,
+        body:JSON.stringify({speaker, history:conversation.slice(-10), auto})
+      });
+      if (result.status===401 || result.status===402) {
+        if (pending===request) talkError = result.status===401 ? '密鑰無效，請重啟本機試聊並重新輸入。' : 'DeepSeek 餘額不足。';
+        return false;
+      }
+      if (!result.ok) throw Error('Unavailable');
+      text = (await result.json()).text;
+    } else {
+      await new Promise(resolve=>setTimeout(resolve,auto?1600:650));
+      if (pending!==request) return false;
+      if (auto) {
+        if (!beat) start = speaker;
+        text = scenes[scene][start+beat];
+        if (++beat===6) { scene=(scene+1)%scenes.length; beat=0; }
+      } else text = scriptedReply(speaker);
+    }
+    if (pending!==request) return false;
+    if (!text || typeof text!=='string') throw Error('No reply');
+    conversation.push([speaker,text]);
+    return true;
+  } catch {
+    if (pending===request) talkError='暫時收不到回覆，請稍後再試。';
+    return false;
+  } finally {
+    clearTimeout(timeout);
+    if (pending===request) pending=null;
+  }
+}
+
+async function replyToMessage() {
+  if (pending) return;
+  if (await nextLine(1-who,false) || talkError) updateTalk();
+}
+
+async function watchConversation() {
+  if (watching) {
+    stopTalking();
+    return updateTalk();
+  }
+  if (pending) return;
+  watching=true;
+  let speaker = conversation.length ? 1-conversation.at(-1)[0] : 0;
+  for (let i=0;i<6 && watching;i++) {
+    if (!await nextLine(speaker,true)) {
+      if (!talkError) return;
+      break;
+    }
+    speaker=1-speaker;
+  }
+  watching=false;
+  updateTalk();
+}
+
+document.addEventListener('visibilitychange',()=>{
+  if (document.hidden && watching) {
+    stopTalking();
+    updateTalk();
+  }
+});
+
+// 手機鍵盤可以縮小可視區域，卻不一定改變頁面佈局高度。
+globalThis.visualViewport?.addEventListener('resize',()=>{
+  if (visualViewport.scale!==1) return;
+  document.documentElement.style.setProperty('--visible-height', visualViewport.height+'px');
+  const list = document.querySelector('.talk .thread');
+  if (list) list.scrollTop=list.scrollHeight;
+});
+</script>
   <script>const phone = document.querySelector('#phone');
 const info = document.querySelector('#info');
 const key = 'hsnu.afterSchool.v1';
@@ -561,7 +778,7 @@ const paths = {
 const icon = id => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[id]}</svg>`;
 const button = (to, html, cls='', label='') => `<button data-to="${to}" class="${cls}" ${label ? `aria-label="${label}"` : ''}>${html}</button>`;
 const avatar = c => c.avatar ? `<img class="avatar ${c.avatar}" src="${pictures[c.avatar]}" alt="">` : `<span class="avatar">${c.name[0]}</span>`;
-const header = (title, parent='home') => `<header class="bar">${button(parent,icon('back'),'back','返回')}<b>${title}</b></header>`;
+const header = (title, parent='home',right='') => `<header class="bar">${button(parent,icon('back'),'back','返回')}<b>${title}</b>${right}</header>`;
 const scrollBox = (html, cls='') => `<div class="scroll ${cls}">${html}</div>`;
 const unread = id => !state.read[who].includes(id);
 function save() {
@@ -617,7 +834,7 @@ function home() {
 }
 
 function chatList() {
-  return header('訊息') + scrollBox(chats[who].map((c,i)=>{
+  return header('訊息','home',talkButton()) + scrollBox(chats[who].map((c,i)=>{
     const preview = !i && ended() ? dates[state.date].after[1] : c.lines.at(-1)[1];
     return button('chat:'+i,`${avatar(c)}<span class="preview"><b>${c.name}</b><span>${preview}</span></span>
       <small>${ended()?(!i?'17:21':c.at==='昨天'?'2/5':'昨天'):c.at}</small>${icon('next')}`,'row '+(unread(i)?'unread':''));
@@ -643,7 +860,7 @@ function thread(i) {
     const date = dates[state.date];
     content += bubbles([['time','今天　17:16'],[0,date.ask],[1,date.reply],['time','隔天　回家以後'],[0,date.after[0]],[1,date.after[1]]]);
   }
-  return header(avatar(c)+c.name,'msg')+scrollBox(content,'thread')+(!i?clueLink():'');
+  return header(avatar(c)+c.name,'msg',i?'':talkButton())+scrollBox(content,'thread')+(!i?clueLink():'');
 }
 
 function noteList() {
@@ -722,7 +939,7 @@ function ending() {
 
 function draw() {
   const [page, arg] = pages[who].split(':');
-  const screen = {lock:lockScreen, pin:keypad, home, msg:chatList, chat:thread, notes:noteList, note, photos:gallery, photo, calendar, choose, end:ending};
+  const screen = {lock:lockScreen, pin:keypad, home, msg:chatList, chat:thread, talk:talkScreen, notes:noteList, note, photos:gallery, photo, calendar, choose, end:ending};
   const locked = page==='lock' || page==='pin';
   phone.className = 'screen '+page+' owner'+who;
   phone.setAttribute('aria-label',owners[who].name+'的手機');
@@ -735,9 +952,13 @@ function draw() {
   document.querySelectorAll('[data-owner]').forEach((el,i)=>el.setAttribute('aria-pressed',String(i===who)));
   const chat = phone.querySelector('.thread');
   if (chat) chat.scrollTop = chat.scrollHeight;
+  if (page==='talk') updateTalk();
 }
 
 function go(dest) {
+  if (dest==='watch') return watchConversation();
+  if (dest==='retry') return replyToMessage();
+  if (pages[who]==='talk') stopTalking();
   if (dest==='hint') return showInfo(true);
   if (dest==='other') return switchPhone(1-who);
   if (dest==='erase') {
@@ -766,9 +987,18 @@ function go(dest) {
 
 function switchPhone(id) {
   if (who === id) return;
+  const inTalk = pages[who]==='talk';
+  if (inTalk) stopTalking();
   offsets[who] = phone.querySelector('.scroll')?.scrollTop ?? 0;
   if (pages[who]==='pin') pages[who]='lock';
   who = id;
+  if (inTalk) {
+    if (pages[id]==='lock') {
+      target='talk';
+      return go('pin');
+    }
+    return go('talk');
+  }
   if (pages[id]==='chat:0' && unread(0)) {
     state.read[id].push(0);
     save();
@@ -788,6 +1018,7 @@ function showInfo(hint=false) {
       <p>${owners[who].nick}把<b>對方的生日</b>設成了四位數密碼。</p>`:
     `<p>高二寒假，師大附中舊北樓。你回吉他社拿書包，發現音箱上躺著兩支手機。</p>
       <p>點鎖屏或上滑解鎖。用下方人名切換手機，點底部橫條回主畫面。密碼想不到時，試試手電筒。</p>
+      <p>進入「訊息」，點右上角「${talkLabel}」。你可以替手機主人發簡訊，也能旁觀兩人聊天。對話只保留到重新整理，不影響點歌單。</p>
       <h3>點歌單　${state.found.filter(Boolean).length} / 2</h3>
       <div class="progress">${state.found[0]?'✓':'○'}　阿信的存根　·　備忘錄<br>${state.found[1]?'✓':'○'}　怪獸的回覆　·　照片</div>
       <p>讀過正反兩面，再打開他們的私人訊息，就能替阿信選約會地點。三段後續都可以重看。</p>
@@ -813,7 +1044,7 @@ info.onclick = e => {
 document.querySelector('#guide').onclick = ()=>showInfo();
 document.querySelectorAll('[data-owner]').forEach((el,i)=>el.onclick=()=>switchPhone(i));
 phone.onclick = e => {
-  const btn = e.target.closest('button');
+  const btn = e.target.closest('button[data-to]');
   if (btn) go(btn.dataset.to);
   else if (pages[who]==='lock') go('unlock');
 };
